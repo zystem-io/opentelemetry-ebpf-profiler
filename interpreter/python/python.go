@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -377,7 +378,6 @@ func (p *pythonInstance) UpdateTSDInfo(ebpf interpreter.EbpfHandler, pid libpf.P
 	vm := &d.vmStructs
 	cdata := support.PyProcInfo{
 		AutoTLSKeyAddr: uint64(d.autoTLSKey) + uint64(p.bias),
-		NoneStructAddr: uint64(d.noneStruct) + uint64(p.bias),
 		Version:        d.version,
 
 		TsdInfo: support.TSDInfo{
@@ -398,6 +398,12 @@ func (p *pythonInstance) UpdateTSDInfo(ebpf interpreter.EbpfHandler, pid libpf.P
 		PyCodeObject_co_flags:          uint8(vm.PyCodeObject.Flags),
 		PyCodeObject_co_firstlineno:    uint8(vm.PyCodeObject.FirstLineno),
 		PyCodeObject_sizeof:            uint8(vm.PyCodeObject.Sizeof),
+	}
+
+	if d.version >= pythonVer(3, 13) {
+		cdata.NoneStructAddr = uint64(d.noneStruct) + uint64(p.bias)
+	} else {
+		cdata.NoneStructAddr = math.MaxUint64
 	}
 
 	err := ebpf.UpdateProcData(libpf.Python, pid, unsafe.Pointer(&cdata))
@@ -804,7 +810,7 @@ func Loader(ebpf interpreter.EbpfHandler, info *interpreter.LoaderInfo) (interpr
 		vms.PyThreadState.Frame = 72
 		// Current frame is not used anymore, see commit 006e44f9 in the CPython repo:
 		// they removed one level of indirection.
-		vms.PyCFrame.CurrentFrame = 0
+		vms.PyCFrame.CurrentFrame = math.MaxUint8
 		vms.PyASCIIObject.Data = 40
 	}
 
